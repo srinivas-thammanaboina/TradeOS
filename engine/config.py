@@ -67,7 +67,7 @@ class Settings:
     IBKR_PORT: int
     IBKR_CLIENT_ID: int
 
-    # Anthropic
+    # Anthropic (optional — only needed for post-session AI features)
     ANTHROPIC_API_KEY: str
     CLAUDE_MODEL: str
 
@@ -172,7 +172,7 @@ def load_settings() -> Settings:
         IBKR_HOST=_optional("IBKR_HOST", "127.0.0.1"),
         IBKR_PORT=_optional_int("IBKR_PORT", 4002),
         IBKR_CLIENT_ID=_optional_int("IBKR_CLIENT_ID", 1),
-        ANTHROPIC_API_KEY=_require("ANTHROPIC_API_KEY"),
+        ANTHROPIC_API_KEY=_optional("ANTHROPIC_API_KEY", ""),
         CLAUDE_MODEL=_optional("CLAUDE_MODEL", "claude-opus-4-5-20250414"),
         POSTGRES_HOST=_require("POSTGRES_HOST"),
         POSTGRES_PORT=_require_int("POSTGRES_PORT"),

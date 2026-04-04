@@ -29,6 +29,7 @@ class EngineScheduler:
         market_state_service=None,
         morning_data_pull=None,
         session_calendar=None,
+        execution_engine=None,
         broadcast_fn=None,
     ):
         self.settings = settings
@@ -36,6 +37,7 @@ class EngineScheduler:
         self.market_state_svc = market_state_service
         self.morning_pull = morning_data_pull
         self.calendar = session_calendar
+        self.exec_engine = execution_engine
         self.broadcast = broadcast_fn  # async fn to broadcast WS events
 
         self.tz = pytz.timezone(settings.TIMEZONE)
@@ -255,7 +257,14 @@ class EngineScheduler:
                 "timestamp": datetime.now(self.tz).isoformat(),
             })
 
-        # TODO: Start execution engine (Phase 5)
+        # Start execution engine
+        if self.exec_engine and self._session_id:
+            today = trading_date_today(self.settings.TIMEZONE)
+            try:
+                await self.exec_engine.start(today)
+                logger.info("Execution engine started for %s", today)
+            except Exception as e:
+                logger.error("Failed to start execution engine: %s", e)
 
     async def _pre_close_check(self) -> None:
         """15:45 — Pre-close risk check."""
@@ -279,9 +288,21 @@ class EngineScheduler:
             await self.market_state_svc.stop()
             logger.info("Market state service stopped")
 
+        # Stop execution engine
+        if self.exec_engine:
+            try:
+                await self.exec_engine.stop()
+                logger.info("Execution engine stopped")
+            except Exception as e:
+                logger.error("Error stopping execution engine: %s", e)
+
         if self.settings.FLAT_BY_EOD:
             logger.warning("16:00 RTH close — flattening all positions (FLAT_BY_EOD=true)")
-            # TODO: Flatten all positions via execution engine
+            if self.exec_engine:
+                try:
+                    await self.exec_engine._force_flatten_all("rth_close_flat_by_eod")
+                except Exception as e:
+                    logger.error("Force flatten failed: %s", e)
 
         # Close the session
         today = trading_date_today(self.settings.TIMEZONE)

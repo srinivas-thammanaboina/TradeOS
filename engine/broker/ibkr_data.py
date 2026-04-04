@@ -45,46 +45,46 @@ class IBKRMarketDataAdapter(MarketDataAdapter):
 
     # ── Real-time Quotes ────────────────────────────────────────
 
-    async def subscribe_quotes(self, symbols: list[str], callback: Callable) -> None:
-        """Subscribe to real-time quote updates for futures contracts."""
-        self._quote_callback = callback
+    async def _ensure_symbol_subscribed(self, symbol: str) -> bool:
+        """Ensure a symbol has an active market data subscription. Never mutates callbacks."""
+        if symbol in self._quote_subscriptions:
+            return True
 
-        for symbol in symbols:
-            if symbol in self._quote_subscriptions:
-                continue
+        contract = Future(localSymbol=symbol, exchange="CME")
+        qualified = await self.ib.qualifyContractsAsync(contract)
+        if not qualified:
+            logger.warning("Could not qualify contract: %s", symbol)
+            return False
 
-            contract = Future(localSymbol=symbol, exchange="CME")
-            qualified = await self.ib.qualifyContractsAsync(contract)
-            if not qualified:
-                logger.warning("Could not qualify contract for quotes: %s", symbol)
-                continue
+        contract = qualified[0]
+        self._quote_subscriptions[symbol] = contract
+        self.ib.reqMktData(contract, genericTickList="", snapshot=False)
+        logger.info("Subscribed to market data: %s", symbol)
 
-            contract = qualified[0]
-            self._quote_subscriptions[symbol] = contract
-
-            # Request market data
-            self.ib.reqMktData(contract, genericTickList="", snapshot=False)
-            logger.info("Subscribed to quotes: %s", symbol)
-
-        # Wire up the pending tickers handler (only once)
+        # Attach ticker handler once
         if not self._handler_attached:
             self.ib.pendingTickersEvent += self._handle_tickers
             self._handler_attached = True
 
-        # Start watchdog
+        # Start watchdog once
         if not self._running:
             self._running = True
             self._last_data_time = time_mod.monotonic()
             self._watchdog_task = asyncio.create_task(self._watchdog_loop())
 
-    async def subscribe_trades(self, symbols: list[str], callback: Callable) -> None:
-        """Subscribe to real-time trade (last) updates."""
-        self._trade_callback = callback
-        # In IBKR, trade data comes via the same reqMktData stream
-        # The callback will receive last trade price via ticker updates
+        return True
+
+    async def subscribe_quotes(self, symbols: list[str], callback: Callable) -> None:
+        """Subscribe to real-time quote updates. Sets quote callback independently."""
+        self._quote_callback = callback
         for symbol in symbols:
-            if symbol not in self._quote_subscriptions:
-                await self.subscribe_quotes([symbol], callback)
+            await self._ensure_symbol_subscribed(symbol)
+
+    async def subscribe_trades(self, symbols: list[str], callback: Callable) -> None:
+        """Subscribe to real-time trade updates. Sets trade callback independently."""
+        self._trade_callback = callback
+        for symbol in symbols:
+            await self._ensure_symbol_subscribed(symbol)
 
     async def unsubscribe(self, symbol: str) -> None:
         """Unsubscribe from a symbol's market data."""

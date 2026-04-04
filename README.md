@@ -35,9 +35,11 @@ TradeOS (formerly SELF.CLONE) is not an indicator bot. It is a market operating 
 
 ```bash
 cp .env.example .env
-# Edit .env with your IBKR and Anthropic credentials
+# Edit .env with your credentials
 docker compose up -d
 ```
+
+> **Note**: Docker Compose starts the engine, dashboard, Postgres, and Redis. IB Gateway must be running separately (local or Docker) for broker connectivity. The engine starts without broker and connects when Gateway is available. Anthropic API key is optional — only needed for post-session AI review features.
 
 Dashboard: http://localhost:3000
 API: http://localhost:8000

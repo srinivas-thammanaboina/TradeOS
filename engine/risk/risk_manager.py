@@ -57,11 +57,9 @@ class RiskManager:
 
     def check_entry_allowed(
         self,
-        session_id: int,
         setup_id: str,
         instrument_root: str,
         proposed_qty: int,
-        current_time: time,
         phase: str = None,
     ) -> RiskCheckResult:
         """

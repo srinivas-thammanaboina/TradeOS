@@ -77,6 +77,7 @@ class IBKRBrokerAdapter(BrokerAdapter):
 
         self.ib = IB()
         self._connected = False
+        self._handlers_attached = False
         self._reconnect_task: Optional[asyncio.Task] = None
 
         # Callbacks
@@ -98,11 +99,13 @@ class IBKRBrokerAdapter(BrokerAdapter):
             )
             self._connected = True
 
-            # Wire up event handlers
-            self.ib.execDetailsEvent += self._handle_exec_details
-            self.ib.orderStatusEvent += self._handle_order_status
-            self.ib.errorEvent += self._handle_error
-            self.ib.disconnectedEvent += self._handle_disconnect
+            # Wire up event handlers (only once — survives reconnects)
+            if not self._handlers_attached:
+                self.ib.execDetailsEvent += self._handle_exec_details
+                self.ib.orderStatusEvent += self._handle_order_status
+                self.ib.errorEvent += self._handle_error
+                self.ib.disconnectedEvent += self._handle_disconnect
+                self._handlers_attached = True
 
             logger.info(
                 "IBKR connected: host=%s port=%d client_id=%d paper=%s",
@@ -279,7 +282,6 @@ class IBKRBrokerAdapter(BrokerAdapter):
         contract = qualified[0]
 
         action = "BUY" if side.lower() == "long" else "SELL"
-        reverse_action = "SELL" if action == "BUY" else "BUY"
         abs_qty = abs(qty)
 
         # Use IB bracket order helper
@@ -297,7 +299,12 @@ class IBKRBrokerAdapter(BrokerAdapter):
             parent_order.orderType = "MKT"
             parent_order.lmtPrice = 0
 
+        # Set orderRef lineage on all bracket members
         parent_order.orderRef = client_order_id
+        if len(bracket) > 1:
+            bracket[1].orderRef = f"{client_order_id}:tp"
+        if len(bracket) > 2:
+            bracket[2].orderRef = f"{client_order_id}:sl"
 
         # Submit all three orders
         trades = []
@@ -421,11 +428,14 @@ class IBKRBrokerAdapter(BrokerAdapter):
 
     async def _wait_for_ack(self, trade: Trade) -> str:
         """
-        Wait for order acknowledgement within timeout.
-        Returns: 'acknowledged', 'filled', 'stale_ack', or 'rejected'.
+        Two-stage acknowledgement handling:
+        Stage 1: Wait ack_timeout_ms for initial broker ack.
+        Stage 2: If stale, re-query broker up to reconcile_timeout_ms, then escalate.
+        Returns: 'acknowledged', 'filled', 'cancelled', 'rejected',
+                 'stale_ack', or 'unknown_needs_reconcile'.
         """
+        # Stage 1: Wait for initial acknowledgement
         deadline = time.monotonic() + (self.ack_timeout_ms / 1000.0)
-
         while time.monotonic() < deadline:
             status = trade.orderStatus.status
             if status in ("Submitted", "PreSubmitted"):
@@ -438,12 +448,37 @@ class IBKRBrokerAdapter(BrokerAdapter):
                 return "rejected"
             await asyncio.sleep(0.1)
 
-        # Timeout — stale_ack
-        logger.warning(
-            "stale_ack: order %s no ack within %dms",
-            trade.order.orderId, self.ack_timeout_ms,
+        # Stage 1 failed — stale_ack
+        order_id = trade.order.orderId
+        logger.warning("stale_ack: order %s no ack within %dms — starting reconciliation",
+                        order_id, self.ack_timeout_ms)
+
+        # Stage 2: Re-query broker state up to reconcile_timeout_ms
+        reconcile_deadline = time.monotonic() + (self.reconcile_timeout_ms / 1000.0)
+        while time.monotonic() < reconcile_deadline:
+            try:
+                # Re-query from IB
+                status = trade.orderStatus.status
+                if status in ("Submitted", "PreSubmitted"):
+                    logger.info("stale_ack resolved: order %s now acknowledged", order_id)
+                    return "acknowledged"
+                if status == "Filled":
+                    logger.info("stale_ack resolved: order %s filled", order_id)
+                    return "filled"
+                if status in ("Cancelled", "ApiCancelled"):
+                    return "cancelled"
+                if status in ("Inactive",):
+                    return "rejected"
+            except Exception as e:
+                logger.error("Reconciliation query failed for order %s: %s", order_id, e)
+            await asyncio.sleep(1.0)
+
+        # Stage 2 exhausted — escalate to unknown_needs_reconcile
+        logger.error(
+            "unknown_needs_reconcile: order %s unresolved after %dms — manual intervention required",
+            order_id, self.ack_timeout_ms + self.reconcile_timeout_ms,
         )
-        return "stale_ack"
+        return "unknown_needs_reconcile"
 
     # ── Event Handlers ──────────────────────────────────────────
 

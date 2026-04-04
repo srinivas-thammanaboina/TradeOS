@@ -22,14 +22,14 @@ def _make_rm(registry=None):
 
 def test_entry_allowed_basic():
     rm = _make_rm()
-    r = rm.check_entry_allowed(1, "MES-1", "MES", 1, None)
+    r = rm.check_entry_allowed("MES-1", "MES", 1)
     assert r.allowed
 
 
 def test_daily_halt_blocks():
     rm = _make_rm()
     rm.daily_halt = True
-    r = rm.check_entry_allowed(1, "MES-1", "MES", 1, None)
+    r = rm.check_entry_allowed("MES-1", "MES", 1)
     assert not r.allowed
     assert "daily_halt" in r.reason
 
@@ -37,7 +37,7 @@ def test_daily_halt_blocks():
 def test_daily_loss_cap():
     rm = _make_rm()
     rm.session_pnl = -500.0
-    r = rm.check_entry_allowed(1, "MES-1", "MES", 1, None)
+    r = rm.check_entry_allowed("MES-1", "MES", 1)
     assert not r.allowed
     assert "daily_loss_cap" in r.reason
 
@@ -45,7 +45,7 @@ def test_daily_loss_cap():
 def test_consecutive_losses():
     rm = _make_rm()
     rm.consecutive_losses = 3
-    r = rm.check_entry_allowed(1, "MES-1", "MES", 1, None)
+    r = rm.check_entry_allowed("MES-1", "MES", 1)
     assert not r.allowed
     assert "consecutive_losses" in r.reason
 
@@ -53,7 +53,7 @@ def test_consecutive_losses():
 def test_duplicate_setup():
     rm = _make_rm()
     rm.record_position_opened("MES-1", "MES")
-    r = rm.check_entry_allowed(1, "MES-1", "MES", 1, None)
+    r = rm.check_entry_allowed("MES-1", "MES", 1)
     assert not r.allowed
     assert "duplicate_setup" in r.reason
 
@@ -63,7 +63,7 @@ def test_max_concurrent():
     rm.record_position_opened("A", "MES")
     rm.record_position_opened("B", "MNQ")
     rm.record_position_opened("C", "MES")
-    r = rm.check_entry_allowed(1, "D", "MES", 1, None)
+    r = rm.check_entry_allowed("D", "MES", 1)
     assert not r.allowed
     assert "max_positions" in r.reason
 
@@ -71,7 +71,7 @@ def test_max_concurrent():
 def test_max_per_instrument():
     rm = _make_rm()
     rm.record_position_opened("A", "MES")
-    r = rm.check_entry_allowed(1, "B", "MES", 1, None)
+    r = rm.check_entry_allowed("B", "MES", 1)
     assert not r.allowed
     assert "max_per_instrument" in r.reason
 
@@ -101,7 +101,7 @@ def test_phase_size_limit():
     reg.load()
     rm = _make_rm(reg)
     # ES blocked in student phase (max_size=0)
-    r = rm.check_entry_allowed(1, "ES-1", "ES", 1, None)
+    r = rm.check_entry_allowed("ES-1", "ES", 1)
     assert not r.allowed
     assert "phase_size_limit" in r.reason
 

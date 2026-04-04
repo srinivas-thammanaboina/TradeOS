@@ -28,6 +28,11 @@ async def resolve_current_phase(db_pool, fallback_phase: str = "student") -> Bot
 
         if count == 0:
             return BotPhase(fallback_phase.lower())
+        # NOTE: Session count is a floor requirement only. Full competence-gated
+        # promotion requires readiness scores (execution reliability, plan accuracy,
+        # slippage stability, reconciliation cleanliness, anomaly rate) which are
+        # implemented in engine/analytics/readiness.py. Until those are wired into
+        # this resolver, session count >= 30 acts as the minimum threshold.
         if count >= 30:
             return BotPhase.APPRENTICE
         return BotPhase.STUDENT

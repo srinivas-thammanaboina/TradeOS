@@ -228,7 +228,7 @@ class FuturesExecutionEngine:
 
         # Risk check
         risk_result = self.risk.check_entry_allowed(
-            self._session_id, setup.id, instrument_root, setup.base_qty, now,
+            setup_id=setup.id, instrument_root=instrument_root, proposed_qty=setup.base_qty,
         )
         if not risk_result.allowed:
             logger.info("Risk blocked %s: %s", setup.id, risk_result.reason)
