@@ -58,13 +58,14 @@ class Settings:
 
     # Broker — IBKR first for v1 futures, adapter-based for future evaluation
     BROKER_ADAPTER: str  # "ibkr" for v1
-    BROKER_API_KEY: str  # IB Gateway host or API key
-    BROKER_SECRET_KEY: str  # IB Gateway port or secret
-    BROKER_BASE_URL: str  # IB Gateway address
-    BROKER_DATA_URL: str  # Market data address
     BROKER_PAPER_MODE: bool
     BROKER_ACK_TIMEOUT_MS: int  # stale_ack threshold
     BROKER_RECONCILE_TIMEOUT_MS: int  # escalation to unknown_needs_reconcile
+
+    # IBKR-specific connection (used when BROKER_ADAPTER=ibkr)
+    IBKR_HOST: str
+    IBKR_PORT: int
+    IBKR_CLIENT_ID: int
 
     # Anthropic
     ANTHROPIC_API_KEY: str
@@ -98,7 +99,8 @@ class Settings:
     MAX_DAILY_TRADES: int
 
     # Futures-specific
-    DEFAULT_INSTRUMENTS: str  # comma-separated: "MES,MNQ"
+    PRIMARY_INSTRUMENT: str  # v1: single primary instrument for state/execution ("MES")
+    SECONDARY_INSTRUMENTS: str  # observation only in v1 ("MNQ")
     RTH_START: datetime.time
     RTH_END: datetime.time
     FLAT_BY_EOD: bool
@@ -164,13 +166,12 @@ def load_settings() -> Settings:
         PRODUCT_NAME=_optional("PRODUCT_NAME", "TradeOS"),
         TRADING_DOMAIN=_optional("TRADING_DOMAIN", "futures"),
         BROKER_ADAPTER=_optional("BROKER_ADAPTER", "ibkr"),
-        BROKER_API_KEY=_require("BROKER_API_KEY"),
-        BROKER_SECRET_KEY=_require("BROKER_SECRET_KEY"),
-        BROKER_BASE_URL=_require("BROKER_BASE_URL"),
-        BROKER_DATA_URL=_require("BROKER_DATA_URL"),
         BROKER_PAPER_MODE=os.environ.get("BROKER_PAPER_MODE", "true").lower() in ("true", "1", "yes"),
         BROKER_ACK_TIMEOUT_MS=_optional_int("BROKER_ACK_TIMEOUT_MS", 5000),
         BROKER_RECONCILE_TIMEOUT_MS=_optional_int("BROKER_RECONCILE_TIMEOUT_MS", 15000),
+        IBKR_HOST=_optional("IBKR_HOST", "127.0.0.1"),
+        IBKR_PORT=_optional_int("IBKR_PORT", 4002),
+        IBKR_CLIENT_ID=_optional_int("IBKR_CLIENT_ID", 1),
         ANTHROPIC_API_KEY=_require("ANTHROPIC_API_KEY"),
         CLAUDE_MODEL=_optional("CLAUDE_MODEL", "claude-opus-4-5-20250414"),
         POSTGRES_HOST=_require("POSTGRES_HOST"),
@@ -192,7 +193,8 @@ def load_settings() -> Settings:
         MAX_CONCURRENT_POSITIONS=_optional_int("MAX_CONCURRENT_POSITIONS", 3),
         MAX_POSITIONS_PER_INSTRUMENT=_optional_int("MAX_POSITIONS_PER_INSTRUMENT", 1),
         MAX_DAILY_TRADES=_optional_int("MAX_DAILY_TRADES", 10),
-        DEFAULT_INSTRUMENTS=_optional("DEFAULT_INSTRUMENTS", "MES,MNQ"),
+        PRIMARY_INSTRUMENT=_optional("PRIMARY_INSTRUMENT", "MES"),
+        SECONDARY_INSTRUMENTS=_optional("SECONDARY_INSTRUMENTS", "MNQ"),
         RTH_START=_require_time("RTH_START"),
         RTH_END=_require_time("RTH_END"),
         FLAT_BY_EOD=os.environ.get("FLAT_BY_EOD", "true").lower() in ("true", "1", "yes"),

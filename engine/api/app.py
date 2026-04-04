@@ -1,6 +1,12 @@
 """
-FastAPI app — JWT middleware, CORS, WebSocket, Redis subscriber.
-All routes require JWT except /auth/login.
+FastAPI app factory — creates the TradeOS API with:
+- CORS middleware (configurable origins)
+- JWT auth helpers (cookie + bearer header)
+- WebSocket endpoint for live dashboard feed
+- /health endpoint with real dependency checks
+- Route registration for all API modules
+
+Auth is enforced per-route via get_current_user dependency, not global middleware.
 """
 
 import asyncio
@@ -167,7 +173,7 @@ def create_app(settings: Settings, db_pool, redis_client: Optional[aioredis.Redi
             },
             "active_plan": active_plan,
             "sessions_completed": sessions_completed,
-            "default_instruments": settings.DEFAULT_INSTRUMENTS,
+            "primary_instrument": settings.PRIMARY_INSTRUMENT,
         }
 
     @app.websocket("/ws")

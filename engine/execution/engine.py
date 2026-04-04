@@ -115,7 +115,7 @@ class FuturesExecutionEngine:
             logger.error("Reconciliation issues — engine starting in restricted mode")
 
         # Initialize price histories for default instruments
-        instruments = self.settings.DEFAULT_INSTRUMENTS.split(",")
+        instruments = [self.settings.PRIMARY_INSTRUMENT]
         for root in instruments:
             self._price_histories[root.strip()] = PriceHistory()
 
@@ -288,8 +288,7 @@ class FuturesExecutionEngine:
 
         if bracket.state == "active":
             logger.info("Entry submitted: %s %s x%d bracket=%s", setup.id, instrument_root, qty, bracket.group_id)
-            self.risk.mark_setup_filled(setup.id)
-            self.risk.track_position_opened(instrument_root)
+            self.risk.record_position_opened(setup.id, instrument_root)
             self.budget.record_trade(alloc.net_risk_dollars)
             self.skip_tracker.record_trade()
         else:

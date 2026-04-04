@@ -126,7 +126,7 @@ class MarketStateService:
     def update_live_data(self, instrument_root: str, data: dict) -> None:
         """
         Called by market data callback on every quote tick.
-        Updates the cached live data for the primary instrument.
+        Updates cached live data AND feeds the feature extractor's rolling buffer.
         """
         live = self._live_data.get(instrument_root, LiveMarketData())
         live.last_price = data.get("last") or data.get("mid") or live.last_price
@@ -136,6 +136,10 @@ class MarketStateService:
         live.volume = data.get("volume") or live.volume
         live.timestamp = datetime.now(self.tz)
         self._live_data[instrument_root] = live
+
+        # Feed rolling price buffer for trend/volatility features
+        if live.last_price and self.extractor:
+            self.extractor.record_tick(instrument_root, live.last_price, live.timestamp)
 
     # ── Compute Pipeline ────────────────────────────────────────
 

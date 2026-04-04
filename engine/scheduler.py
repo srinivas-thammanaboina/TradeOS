@@ -43,71 +43,91 @@ class EngineScheduler:
         self._session_id = None
 
     def setup_jobs(self) -> None:
-        """Register all scheduled jobs."""
+        """Register all scheduled jobs. Times derived from config, not hardcoded."""
+        s = self.settings
+
+        # Derive times from config
+        rth_h, rth_m = s.RTH_START.hour, s.RTH_START.minute
+        close_h, close_m = s.RTH_END.hour, s.RTH_END.minute
+        deadline_h, deadline_m = s.PLAN_APPROVAL_DEADLINE.hour, s.PLAN_APPROVAL_DEADLINE.minute
+        eod_h, eod_m = s.EOD_REVIEW_TIME.hour, s.EOD_REVIEW_TIME.minute
+        weekly_h, weekly_m = s.WEEKLY_REVIEW_TIME.hour, s.WEEKLY_REVIEW_TIME.minute
+        weekly_day = s.WEEKLY_REVIEW_DAY[:3].lower()
+
+        # Pre-RTH: calendar check 100 min before RTH, morning pull 90 min, plan gen 85 min
+        cal_h, cal_m = (rth_h - 2, rth_m + 20) if rth_m + 20 < 60 else (rth_h - 1, rth_m - 40)
+        pull_h, pull_m = (rth_h - 1, rth_m + 30) if rth_m + 30 < 60 else (rth_h, rth_m - 30)
+        gen_h, gen_m = pull_h, pull_m + 5
+
+        # Pre-close: 15 min before RTH_END
+        prec_h = close_h if close_m >= 15 else close_h - 1
+        prec_m = close_m - 15 if close_m >= 15 else close_m + 45
 
         self.scheduler.add_job(
             self._check_market_calendar,
-            CronTrigger(hour=7, minute=50, timezone=self.tz),
+            CronTrigger(hour=cal_h, minute=cal_m, timezone=self.tz),
             id="market_calendar_check", replace_existing=True,
         )
 
         self.scheduler.add_job(
             self._morning_data_pull,
-            CronTrigger(hour=8, minute=0, timezone=self.tz),
+            CronTrigger(hour=pull_h, minute=pull_m, timezone=self.tz),
             id="morning_data_pull", replace_existing=True,
         )
 
         self.scheduler.add_job(
             self._plan_generation,
-            CronTrigger(hour=8, minute=5, timezone=self.tz),
+            CronTrigger(hour=gen_h, minute=gen_m, timezone=self.tz),
             id="plan_generation", replace_existing=True,
         )
 
         self.scheduler.add_job(
             self._precondition_checks,
-            CronTrigger(hour=9, minute=0, timezone=self.tz),
+            CronTrigger(hour=rth_h, minute=0, timezone=self.tz),
             id="precondition_checks", replace_existing=True,
         )
 
         self.scheduler.add_job(
             self._approval_deadline,
-            CronTrigger(hour=9, minute=25, timezone=self.tz),
+            CronTrigger(hour=deadline_h, minute=deadline_m, timezone=self.tz),
             id="approval_deadline", replace_existing=True,
         )
 
-        # 09:30 — RTH open: start execution engine + market state service
         self.scheduler.add_job(
             self._start_execution_engine,
-            CronTrigger(hour=9, minute=30, timezone=self.tz),
+            CronTrigger(hour=rth_h, minute=rth_m, timezone=self.tz),
             id="rth_open", replace_existing=True,
         )
 
         self.scheduler.add_job(
             self._pre_close_check,
-            CronTrigger(hour=15, minute=45, timezone=self.tz),
+            CronTrigger(hour=prec_h, minute=prec_m, timezone=self.tz),
             id="pre_close_check", replace_existing=True,
         )
 
-        # 16:00 — RTH close: stop market state service, flatten positions
         self.scheduler.add_job(
             self._rth_close,
-            CronTrigger(hour=16, minute=0, timezone=self.tz),
+            CronTrigger(hour=close_h, minute=close_m, timezone=self.tz),
             id="rth_close", replace_existing=True,
         )
 
         self.scheduler.add_job(
             self._eod_review,
-            CronTrigger(hour=16, minute=15, timezone=self.tz),
+            CronTrigger(hour=eod_h, minute=eod_m, timezone=self.tz),
             id="eod_review", replace_existing=True,
         )
 
         self.scheduler.add_job(
             self._weekly_review,
-            CronTrigger(day_of_week="sun", hour=18, minute=0, timezone=self.tz),
+            CronTrigger(day_of_week=weekly_day, hour=weekly_h, minute=weekly_m, timezone=self.tz),
             id="weekly_review", replace_existing=True,
         )
 
-        logger.info("All scheduled jobs registered")
+        logger.info(
+            "Scheduled jobs registered: RTH=%02d:%02d-%02d:%02d deadline=%02d:%02d eod=%02d:%02d weekly=%s@%02d:%02d",
+            rth_h, rth_m, close_h, close_m, deadline_h, deadline_m, eod_h, eod_m,
+            weekly_day, weekly_h, weekly_m,
+        )
 
     def start(self) -> None:
         self.scheduler.start()
@@ -163,7 +183,7 @@ class EngineScheduler:
             return
 
         today = date.today()
-        instruments = self.settings.DEFAULT_INSTRUMENTS.split(",")
+        instruments = [self.settings.PRIMARY_INSTRUMENT]
 
         contexts = await self.morning_pull.pull_all(instruments, today)
 
@@ -220,7 +240,7 @@ class EngineScheduler:
 
         # Start market state service cadence loop
         if self.market_state_svc and self._session_id:
-            instruments = self.settings.DEFAULT_INSTRUMENTS.split(",")
+            instruments = [self.settings.PRIMARY_INSTRUMENT]
             await self.market_state_svc.start(
                 session_id=self._session_id,
                 instruments=[i.strip() for i in instruments],
@@ -244,7 +264,7 @@ class EngineScheduler:
 
         # Run a final market state snapshot before close
         if self.market_state_svc:
-            primary = self.settings.DEFAULT_INSTRUMENTS.split(",")[0].strip()
+            primary = self.settings.PRIMARY_INSTRUMENT
             decision = await self.market_state_svc.compute_state(primary)
             logger.info("Pre-close state: regime=%s mode=%s", decision.regime, decision.trade_mode)
 

@@ -112,12 +112,17 @@ class RiskManager:
 
         return RiskCheckResult(True)
 
-    def mark_setup_filled(self, setup_id: str) -> None:
+    def record_position_opened(self, setup_id: str, instrument_root: str) -> None:
+        """Single authoritative method: record a new position opened."""
         self._filled_setups.add(setup_id)
         self._open_positions += 1
         self.trade_count += 1
+        self._positions_per_instrument[instrument_root] = (
+            self._positions_per_instrument.get(instrument_root, 0) + 1
+        )
 
-    def mark_position_closed(self, instrument_root: str, pnl: float = 0.0) -> None:
+    def record_position_closed(self, instrument_root: str, pnl: float = 0.0) -> None:
+        """Single authoritative method: record a position closed."""
         self._open_positions = max(0, self._open_positions - 1)
         count = self._positions_per_instrument.get(instrument_root, 0)
         self._positions_per_instrument[instrument_root] = max(0, count - 1)
@@ -126,11 +131,6 @@ class RiskManager:
             self.consecutive_losses += 1
         else:
             self.consecutive_losses = 0
-
-    def track_position_opened(self, instrument_root: str) -> None:
-        self._positions_per_instrument[instrument_root] = (
-            self._positions_per_instrument.get(instrument_root, 0) + 1
-        )
 
     async def load_halt_state(self, session_date, halt_manager) -> None:
         """Load halt state from DB on startup."""

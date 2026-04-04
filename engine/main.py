@@ -31,7 +31,7 @@ from engine.risk.risk_manager import RiskManager
 from engine.risk.halts import HaltManager
 from engine.health.governor import BotHealthGovernor
 from engine.scheduler import EngineScheduler
-from engine.api.app import create_app
+from engine.api.app import create_app, broadcast_ws
 
 logging.basicConfig(
     level=logging.INFO,
@@ -98,7 +98,7 @@ async def startup() -> None:
         sys.exit(1)
     logger.info(
         "Configuration loaded — phase=%s, domain=%s, instruments=%s",
-        settings.BOT_PHASE, settings.TRADING_DOMAIN, settings.DEFAULT_INSTRUMENTS,
+        settings.BOT_PHASE, settings.TRADING_DOMAIN, settings.PRIMARY_INSTRUMENT,
     )
 
     # Step 2: Postgres
@@ -143,9 +143,9 @@ async def startup() -> None:
     # Step 8: IBKR Broker Adapter
     logger.info("Step 8: Connecting to IBKR...")
     broker_adapter = IBKRBrokerAdapter(
-        host=settings.BROKER_API_KEY,  # host is stored in API_KEY field for IBKR
-        port=int(settings.BROKER_SECRET_KEY),  # port is stored in SECRET_KEY field
-        client_id=1,
+        host=settings.IBKR_HOST,
+        port=settings.IBKR_PORT,
+        client_id=settings.IBKR_CLIENT_ID,
         paper=settings.BROKER_PAPER_MODE,
         ack_timeout_ms=settings.BROKER_ACK_TIMEOUT_MS,
         reconcile_timeout_ms=settings.BROKER_RECONCILE_TIMEOUT_MS,
@@ -175,7 +175,11 @@ async def startup() -> None:
     feature_extractor = FeatureExtractor(instrument_registry)
     classifier = MarketStateClassifier()
     snapshot_writer = SnapshotWriter(db_pool)
-    playbook_resolver = PlaybookResolver(playbook_registry)
+    playbook_resolver = PlaybookResolver(
+        playbook_registry,
+        session_calendar=session_calendar,
+        db_pool=db_pool,
+    )
 
     # MarketStateService — orchestrates the full pipeline
     market_state_service = MarketStateService(
@@ -208,7 +212,6 @@ async def startup() -> None:
     async def _broadcast_ws(event: dict) -> None:
         """Broadcast event to WebSocket clients (wired after app creation)."""
         if hasattr(app, "state") and hasattr(app.state, "ws_clients"):
-            from engine.api.app import broadcast_ws
             await broadcast_ws(app, event)
 
     scheduler = EngineScheduler(
@@ -232,6 +235,19 @@ async def startup() -> None:
     market_state_service.on_state_change(_on_state_change)
     market_state_service.on_snapshot(lambda data: asyncio.create_task(broadcast_ws(app, {**data, "event": "market_state_snapshot"})))
 
+    # Wire live market data into MarketStateService
+    if market_data and broker_connected:
+        primary_instrument = settings.PRIMARY_INSTRUMENT
+        active_contract = rollover_service.get_active_contract(primary_instrument)
+        if active_contract:
+            def _on_quote_for_state(quote: dict) -> None:
+                """Forward live quotes into market state service."""
+                market_state_service.update_live_data(primary_instrument, quote)
+            await market_data.subscribe_quotes([active_contract], _on_quote_for_state)
+            logger.info("Live data wired to MarketStateService: %s (%s)", primary_instrument, active_contract)
+        else:
+            logger.warning("No active contract for %s — market state will run without live data until morning pull", primary_instrument)
+
     # Store all engine references on app state
     app.state.instrument_registry = instrument_registry
     app.state.rollover_service = rollover_service
@@ -250,7 +266,7 @@ async def startup() -> None:
     logger.info("=" * 60)
     logger.info("TradeOS Futures engine started successfully")
     logger.info("Phase: %s | Domain: %s | Instruments: %s | Broker: %s (%s)",
-                settings.BOT_PHASE, settings.TRADING_DOMAIN, settings.DEFAULT_INSTRUMENTS,
+                settings.BOT_PHASE, settings.TRADING_DOMAIN, settings.PRIMARY_INSTRUMENT,
                 settings.BROKER_ADAPTER, "connected" if broker_connected else "offline")
     logger.info("=" * 60)
 
