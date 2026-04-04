@@ -14,6 +14,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 from engine.config import Settings
 from engine.domain.enums import BotPhase
+from engine.domain.trading_date import trading_date_today
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ class EngineScheduler:
             logger.info("Market is closed today — all trading jobs will skip")
             return
 
-        today = date.today()
+        today = trading_date_today(self.settings.TIMEZONE)
         phase = await self._resolve_current_phase()
         async with self.db_pool.acquire() as conn:
             existing = await conn.fetchrow(
@@ -182,7 +183,7 @@ class EngineScheduler:
             logger.warning("Morning data pull not configured — skipping")
             return
 
-        today = date.today()
+        today = trading_date_today(self.settings.TIMEZONE)
         instruments = [self.settings.PRIMARY_INSTRUMENT]
 
         contexts = await self.morning_pull.pull_all(instruments, today)
@@ -223,7 +224,7 @@ class EngineScheduler:
         """09:00 — Run precondition checks."""
         if not self._is_market_day:
             return
-        logger.info("Running precondition checks for %s", date.today())
+        logger.info("Running precondition checks for %s", trading_date_today(self.settings.TIMEZONE))
 
     async def _approval_deadline(self) -> None:
         """09:25 — Plan approval deadline."""
@@ -283,7 +284,7 @@ class EngineScheduler:
             # TODO: Flatten all positions via execution engine
 
         # Close the session
-        today = date.today()
+        today = trading_date_today(self.settings.TIMEZONE)
         async with self.db_pool.acquire() as conn:
             await conn.execute(
                 "UPDATE daily_sessions SET closed_at = NOW() WHERE session_date = $1",
@@ -302,7 +303,7 @@ class EngineScheduler:
         """16:15 — End of day review."""
         if not self._is_market_day:
             return
-        logger.info("Running EOD review for %s", date.today())
+        logger.info("Running EOD review for %s", trading_date_today(self.settings.TIMEZONE))
 
     async def _weekly_review(self) -> None:
         """Sunday 18:00 — Weekly review."""

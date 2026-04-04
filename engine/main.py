@@ -108,6 +108,7 @@ async def startup() -> None:
 
     # Step 3: Redis
     logger.info("Step 3: Connecting to Redis...")
+    redis_is_stub = False
     redis_client = aioredis.Redis(
         host=settings.REDIS_HOST,
         port=settings.REDIS_PORT,
@@ -119,6 +120,7 @@ async def startup() -> None:
     except Exception as e:
         logger.warning("Redis connection failed: %s — using null-safe stub", e)
         redis_client = _NullRedis()
+        redis_is_stub = True
 
     # Step 4: YAML rules
     logger.info("Step 4: Validating YAML rules...")
@@ -142,6 +144,10 @@ async def startup() -> None:
 
     # Step 8: IBKR Broker Adapter
     logger.info("Step 8: Connecting to IBKR...")
+    if settings.BROKER_ADAPTER != "ibkr":
+        logger.error("Only IBKR broker is supported in v1. Got: %s", settings.BROKER_ADAPTER)
+        sys.exit(1)
+
     broker_adapter = IBKRBrokerAdapter(
         host=settings.IBKR_HOST,
         port=settings.IBKR_PORT,
@@ -257,6 +263,7 @@ async def startup() -> None:
     app.state.morning_data_pull = morning_data_pull
     app.state.broker_adapter = broker_adapter if broker_connected else None
     app.state.market_data = market_data
+    app.state.redis_is_stub = redis_is_stub
     app.state.session_calendar = session_calendar
     app.state.risk_manager = risk_manager
     app.state.halt_manager = halt_manager

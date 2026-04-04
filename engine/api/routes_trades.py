@@ -7,6 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from engine.api.app import get_current_user
+from engine.domain.trading_date import trading_date_today
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +17,7 @@ router = APIRouter()
 @router.get("/positions/today")
 async def positions_today(request: Request, user: dict = Depends(get_current_user)):
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         session = await conn.fetchrow(
             "SELECT id FROM daily_sessions WHERE session_date = $1", today
@@ -60,7 +61,7 @@ async def position_detail(position_id: int, request: Request, user: dict = Depen
 @router.get("/decisions/today")
 async def decisions_today(request: Request, user: dict = Depends(get_current_user)):
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         session = await conn.fetchrow(
             "SELECT id FROM daily_sessions WHERE session_date = $1", today
@@ -128,7 +129,7 @@ async def trade_journal(
 @router.get("/session/today")
 async def session_today(request: Request, user: dict = Depends(get_current_user)):
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         session = await conn.fetchrow(
             "SELECT * FROM daily_sessions WHERE session_date = $1", today

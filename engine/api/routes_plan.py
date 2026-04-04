@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from typing import Optional
 
 from engine.api.app import get_current_user
+from engine.domain.trading_date import trading_date_today
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ async def upload_plan(
     """Upload text plan + optional chart. Triggers PlanParser as background task."""
     settings = request.app.state.settings
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
 
     current_phase = settings.BOT_PHASE.lower()
     async with db_pool.acquire() as conn:
@@ -94,7 +95,7 @@ async def upload_plan(
 @router.get("/today")
 async def get_today_plan(request: Request, user: dict = Depends(get_current_user)):
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         plan = await conn.fetchrow(
             """SELECT id, session_date, version, status, generated_by, plan_json, feedback,
@@ -117,7 +118,7 @@ async def approve_plan(request: Request, user: dict = Depends(get_current_user))
     if now >= settings.PLAN_APPROVAL_DEADLINE:
         raise HTTPException(status_code=400, detail="Approval deadline passed")
 
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         plan = await conn.fetchrow(
             "SELECT id, status FROM plans WHERE session_date = $1 ORDER BY version DESC LIMIT 1",
@@ -142,7 +143,7 @@ async def approve_plan(request: Request, user: dict = Depends(get_current_user))
 @router.post("/reject")
 async def reject_plan(request: Request, user: dict = Depends(get_current_user)):
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         plan = await conn.fetchrow(
             "SELECT id FROM plans WHERE session_date = $1 ORDER BY version DESC LIMIT 1",
@@ -165,7 +166,7 @@ async def reject_plan(request: Request, user: dict = Depends(get_current_user)):
 @router.post("/feedback")
 async def add_feedback(body: PlanFeedbackRequest, request: Request, user: dict = Depends(get_current_user)):
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         plan = await conn.fetchrow(
             "SELECT id FROM plans WHERE session_date = $1 ORDER BY version DESC LIMIT 1",
@@ -180,7 +181,7 @@ async def add_feedback(body: PlanFeedbackRequest, request: Request, user: dict =
 @router.get("/preconditions")
 async def get_preconditions(request: Request, user: dict = Depends(get_current_user)):
     db_pool = request.app.state.db_pool
-    today = date.today()
+    today = trading_date_today()
     async with db_pool.acquire() as conn:
         plan = await conn.fetchrow(
             "SELECT id FROM plans WHERE session_date = $1 ORDER BY version DESC LIMIT 1",

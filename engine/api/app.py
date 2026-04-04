@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer
 
 from engine.config import Settings
+from engine.domain.trading_date import trading_date_today
 
 logger = logging.getLogger(__name__)
 
@@ -98,15 +99,19 @@ def create_app(settings: Settings, db_pool, redis_client: Optional[aioredis.Redi
         except Exception:
             pass
 
-        # Real Redis health check with latency
-        try:
-            if redis_client:
-                t0 = time.monotonic()
-                await redis_client.ping()
-                redis_latency_ms = int((time.monotonic() - t0) * 1000)
-                redis_ok = True
-        except Exception:
-            pass
+        # Real Redis health check — don't trust stub ping
+        redis_is_stub = getattr(app.state, "redis_is_stub", False)
+        if redis_is_stub:
+            redis_ok = False  # Stub — report as disconnected
+        else:
+            try:
+                if redis_client:
+                    t0 = time.monotonic()
+                    await redis_client.ping()
+                    redis_latency_ms = int((time.monotonic() - t0) * 1000)
+                    redis_ok = True
+            except Exception:
+                pass
 
         # Broker health — check if adapter is available on app.state
         broker_status = "not_configured"
@@ -138,8 +143,7 @@ def create_app(settings: Settings, db_pool, redis_client: Optional[aioredis.Redi
                     phase = "apprentice"
 
                 # Check today's plan and halt status
-                from datetime import date
-                today = date.today()
+                today = trading_date_today()
                 plan_row = await conn.fetchrow(
                     "SELECT id, status FROM plans WHERE session_date = $1 ORDER BY version DESC LIMIT 1",
                     today,
@@ -178,6 +182,19 @@ def create_app(settings: Settings, db_pool, redis_client: Optional[aioredis.Redi
 
     @app.websocket("/ws")
     async def websocket_endpoint(ws: WebSocket):
+        # Validate JWT from cookie or query param
+        token = ws.cookies.get("access_token") or ws.query_params.get("token")
+        if token:
+            try:
+                verify_jwt_token(token, settings)
+            except HTTPException:
+                await ws.close(code=4001, reason="Invalid token")
+                return
+        # Allow unauthenticated in dev mode only
+        elif not os.environ.get("ENABLE_DEV_CORS"):
+            await ws.close(code=4001, reason="Authentication required")
+            return
+
         await ws.accept()
         app.state.ws_clients.append(ws)
         try:

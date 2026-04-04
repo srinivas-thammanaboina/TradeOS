@@ -152,12 +152,39 @@ class MarketStateService:
         live = self._live_data.get(instrument_root, LiveMarketData())
         now = datetime.now(self.tz)
 
+        # CR2-3: Guard against zero/null price — return safe default, skip DB write
+        if live.last_price is None or live.last_price <= 0:
+            logger.warning(
+                "No valid live price for %s (last_price=%s) — returning blocked decision",
+                instrument_root, live.last_price,
+            )
+            return MarketStateDecision(
+                regime="transitional",
+                trade_mode="blocked",
+                reason_codes=["no_live_price"],
+            )
+
+        # CR2-4: Compute quote age from live timestamp
+        quote_age_ms = None
+        if live.timestamp:
+            delta = now - live.timestamp
+            quote_age_ms = int(delta.total_seconds() * 1000)
+
         # Build event calendar from morning context
         event_calendar = []
         if morning.is_event_day:
+            # CR2-5: Use actual blackout windows instead of always marking active
+            in_blackout = False
+            if self.calendar and hasattr(self.calendar, 'is_in_event_blackout'):
+                blackout_result = self.calendar.is_in_event_blackout(morning.event_type, now)
+                in_blackout = getattr(blackout_result, 'in_blackout', False) if blackout_result else False
+            else:
+                # Fallback: if no blackout method, assume active (preserve old behavior)
+                in_blackout = True
+
             event_calendar.append({
                 "type": morning.event_type,
-                "active": True,
+                "active": in_blackout,
             })
 
         # Check session calendar for event blackouts
@@ -166,13 +193,14 @@ class MarketStateService:
         # Extract features
         features = self.extractor.extract(
             symbol_root=instrument_root,
-            current_price=live.last_price or 0,
+            current_price=live.last_price,
             prior_settle=morning.prior_settle,
             prior_high=morning.prior_high,
             prior_low=morning.prior_low,
             overnight_high=morning.overnight_high,
             overnight_low=morning.overnight_low,
             current_spread=live.spread,
+            quote_age_ms=quote_age_ms,
             event_calendar=event_calendar,
         )
 

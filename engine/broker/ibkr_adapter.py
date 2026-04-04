@@ -447,6 +447,17 @@ class IBKRBrokerAdapter(BrokerAdapter):
 
     # ── Event Handlers ──────────────────────────────────────────
 
+    def _fire_callback(self, callback: Optional[Callable], data) -> None:
+        """Safely fire a callback, handling both sync and async."""
+        if not callback:
+            return
+        try:
+            result = callback(data)
+            if asyncio.iscoroutine(result):
+                asyncio.create_task(result)
+        except Exception as e:
+            logger.error("Callback error: %s", e)
+
     def _handle_exec_details(self, trade: Trade, fill) -> None:
         """Handle execution/fill event from IBKR."""
         data = {
@@ -460,33 +471,27 @@ class IBKRBrokerAdapter(BrokerAdapter):
             "filled_at": fill.execution.time.isoformat() if fill.execution.time else None,
         }
         logger.info("IBKR fill: order=%s qty=%s price=%s", data["broker_order_id"], data["filled_qty"], data["filled_price"])
-        if self._on_fill:
-            self._on_fill(data)
+        self._fire_callback(self._on_fill, data)
 
     def _handle_order_status(self, trade: Trade) -> None:
         """Handle order status change from IBKR."""
         data = self._normalize_trade_status(trade)
         logger.debug("IBKR order status: %s -> %s", data["broker_order_id"], data["status"])
-        if self._on_order_status:
-            self._on_order_status(data)
+        self._fire_callback(self._on_order_status, data)
 
     def _handle_error(self, reqId, errorCode, errorString, contract) -> None:
         """Handle error from IBKR."""
         logger.error("IBKR error: reqId=%s code=%s msg=%s", reqId, errorCode, errorString)
-        if self._on_error:
-            self._on_error({
-                "reqId": reqId,
-                "code": errorCode,
-                "message": errorString,
-                "contract": str(contract) if contract else None,
-            })
+        self._fire_callback(self._on_error, {
+            "reqId": reqId, "code": errorCode, "message": errorString,
+            "contract": str(contract) if contract else None,
+        })
 
     def _handle_disconnect(self) -> None:
         """Handle disconnect from IB Gateway."""
         logger.warning("IBKR disconnected — initiating reconnect")
         self._connected = False
-        if self._on_disconnect:
-            self._on_disconnect()
+        self._fire_callback(self._on_disconnect, None)
         # Start reconnection
         self._reconnect_task = asyncio.create_task(self._reconnect_loop())
 

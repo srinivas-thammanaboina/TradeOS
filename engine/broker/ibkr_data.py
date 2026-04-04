@@ -35,6 +35,9 @@ class IBKRMarketDataAdapter(MarketDataAdapter):
         self._last_quotes: dict[str, dict] = {}
         self._last_trades: dict[str, dict] = {}
 
+        # CR2-9: Handler attachment guard
+        self._handler_attached: bool = False
+
         # Watchdog
         self._last_data_time: float = 0.0
         self._watchdog_task: Optional[asyncio.Task] = None
@@ -63,8 +66,10 @@ class IBKRMarketDataAdapter(MarketDataAdapter):
             self.ib.reqMktData(contract, genericTickList="", snapshot=False)
             logger.info("Subscribed to quotes: %s", symbol)
 
-        # Wire up the pending tickers handler
-        self.ib.pendingTickersEvent += self._handle_tickers
+        # Wire up the pending tickers handler (only once)
+        if not self._handler_attached:
+            self.ib.pendingTickersEvent += self._handle_tickers
+            self._handler_attached = True
 
         # Start watchdog
         if not self._running:
@@ -126,10 +131,12 @@ class IBKRMarketDataAdapter(MarketDataAdapter):
         start: date,
         end: date,
         exchange: str = "CME",
+        use_rth: bool = True,
     ) -> list[dict]:
         """
         Get historical OHLCV bars from IBKR.
         timeframe: '1 min', '5 mins', '1 hour', '1 day'
+        use_rth: If True, only return Regular Trading Hours data.
         """
         contract = Future(localSymbol=contract_symbol, exchange=exchange)
         qualified = await self.ib.qualifyContractsAsync(contract)
@@ -146,7 +153,7 @@ class IBKRMarketDataAdapter(MarketDataAdapter):
             durationStr=f"{duration_days} D",
             barSizeSetting=timeframe,
             whatToShow="TRADES",
-            useRTH=True,
+            useRTH=use_rth,
             formatDate=1,
         )
 
@@ -181,6 +188,7 @@ class IBKRMarketDataAdapter(MarketDataAdapter):
             self.ib.cancelMktData(contract)
         self._quote_subscriptions.clear()
         self._trade_subscriptions.clear()
+        self._handler_attached = False
         logger.info("Market data disconnected — all subscriptions cancelled")
 
     # ── Internal Handlers ───────────────────────────────────────
@@ -215,12 +223,23 @@ class IBKRMarketDataAdapter(MarketDataAdapter):
                 "timestamp": quote["timestamp"],
             }
 
+            # Fire quote callback
             if self._quote_callback:
-                # Fire callback (sync — will be called from ib_insync event loop)
                 try:
                     self._quote_callback(quote)
                 except Exception as e:
                     logger.error("Quote callback error for %s: %s", symbol, e)
+
+            # CR2-9: Fire trade callback with last price data
+            if self._trade_callback:
+                try:
+                    self._trade_callback({
+                        "symbol": symbol,
+                        "price": quote["last"],
+                        "timestamp": quote["timestamp"],
+                    })
+                except Exception as e:
+                    logger.error("Trade callback error for %s: %s", symbol, e)
 
     # ── Watchdog ────────────────────────────────────────────────
 

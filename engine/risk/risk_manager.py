@@ -62,6 +62,7 @@ class RiskManager:
         instrument_root: str,
         proposed_qty: int,
         current_time: time,
+        phase: str = None,
     ) -> RiskCheckResult:
         """
         Check if a new entry is allowed. In-memory only.
@@ -106,7 +107,8 @@ class RiskManager:
 
         # 10. Phase-based size limit
         if self.registry:
-            max_size = self.registry.max_size_for_phase(instrument_root, self.settings.BOT_PHASE)
+            effective_phase = phase or self.settings.BOT_PHASE
+            max_size = self.registry.max_size_for_phase(instrument_root, effective_phase)
             if proposed_qty > max_size:
                 return RiskCheckResult(False, f"phase_size_limit: {proposed_qty} > {max_size}")
 

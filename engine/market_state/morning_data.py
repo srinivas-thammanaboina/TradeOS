@@ -26,11 +26,13 @@ class MorningDataPull:
         market_data_adapter,
         instrument_registry,
         session_calendar,
+        rollover_service=None,
         timezone_str: str = "America/New_York",
     ):
         self.data = market_data_adapter
         self.registry = instrument_registry
         self.calendar = session_calendar
+        self.rollover_service = rollover_service
         self.tz = pytz.timezone(timezone_str)
 
     async def pull(self, instrument_root: str, session_date: date) -> MorningContext:
@@ -42,9 +44,15 @@ class MorningDataPull:
         spec = self.registry.get(instrument_root)
         tick_size = float(spec.tick_size) if spec else 0.25
 
-        # Get the active contract symbol
-        # TODO: Use rollover service to resolve concrete contract
-        concrete_symbol = None  # Will use root for now
+        # Get the active contract symbol via rollover service
+        concrete_symbol = None
+        if self.rollover_service:
+            try:
+                concrete_symbol = await self.rollover_service.resolve_front_contract(instrument_root)
+                logger.info("%s resolved concrete contract: %s", instrument_root, concrete_symbol)
+            except Exception as e:
+                logger.warning("Rollover resolution failed for %s, using root: %s", instrument_root, e)
+                concrete_symbol = None
 
         # 1. Fetch prior session bars (yesterday's RTH)
         prior_date = self._get_prior_trading_date(session_date)
@@ -63,9 +71,9 @@ class MorningDataPull:
                 ctx.prior_settle or 0, ctx.prior_high or 0, ctx.prior_low or 0,
             )
 
-        # 2. Fetch overnight range (Globex session)
+        # 2. Fetch overnight range (Globex session) — need non-RTH data
         overnight_bars = await self._fetch_bars_safe(
-            instrument_root, concrete_symbol, prior_date, session_date, "1 min"
+            instrument_root, concrete_symbol, prior_date, session_date, "1 min", use_rth=False
         )
 
         if overnight_bars:
@@ -93,10 +101,14 @@ class MorningDataPull:
                     instrument_root, ctx.overnight_high, ctx.overnight_low,
                 )
 
-        # 3. Compute gap
+        # 3. Compute gap — use last overnight bar's close as reference
         if ctx.prior_settle and ctx.overnight_high and ctx.overnight_low:
-            # Use the last overnight price as the opening reference
-            last_overnight = ctx.overnight_high  # Approximate
+            last_overnight = None
+            if overnight_bars:
+                last_overnight = overnight_bars[-1].get("close")
+            if last_overnight is None:
+                # Fallback: midpoint of overnight range
+                last_overnight = ctx.overnight_low + (ctx.overnight_high - ctx.overnight_low) / 2.0
             gap_points = last_overnight - ctx.prior_settle
             ctx.gap_ticks = int(gap_points / tick_size) if tick_size > 0 else 0
 
@@ -131,14 +143,15 @@ class MorningDataPull:
     # ── Helpers ─────────────────────────────────────────────────
 
     async def _fetch_bars_safe(
-        self, root: str, concrete: Optional[str], start: date, end: date, timeframe: str
+        self, root: str, concrete: Optional[str], start: date, end: date, timeframe: str,
+        use_rth: bool = True,
     ) -> list[dict]:
         """Fetch historical bars with error handling."""
         if not self.data:
             return []
         try:
             symbol = concrete or root
-            return await self.data.get_historical_bars(symbol, timeframe, start, end)
+            return await self.data.get_historical_bars(symbol, timeframe, start, end, use_rth=use_rth)
         except Exception as e:
             logger.warning("Failed to fetch bars for %s: %s", root, e)
             return []

@@ -77,6 +77,7 @@ class MarketDataAdapter(ABC):
         timeframe: str,
         start: date,
         end: date,
+        use_rth: bool = True,
     ) -> list[dict]:
         """Get historical OHLCV bars."""
 

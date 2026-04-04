@@ -58,7 +58,7 @@ class RiskBudgetEngine:
         self._trade_count: int = 0
         self._skip_count: int = 0
 
-    def reset_for_session(self, account_equity: Optional[float] = None) -> None:
+    def reset_for_session(self) -> None:
         """Reset budget state for a new session."""
         self._session_budget_total = self.settings.MAX_DAILY_LOSS
         self._session_budget_used = 0.0
