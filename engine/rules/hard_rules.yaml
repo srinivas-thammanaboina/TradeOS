@@ -1,0 +1,73 @@
+# TradeOS Futures — Hard Risk Rules
+# These are absolute constraints. No model, playbook, or operator preference can override them.
+
+rules:
+  max_daily_loss_halt:
+    description: "Halt all new entries when daily P&L loss exceeds MAX_DAILY_LOSS"
+    enforced: true
+    override_allowed: false
+
+  max_session_loss_halt:
+    description: "Halt entries when session loss exceeds MAX_SESSION_LOSS"
+    enforced: true
+    override_allowed: false
+
+  max_consecutive_loss_gate:
+    description: "Block entries after MAX_CONSECUTIVE_LOSSES consecutive losses"
+    enforced: true
+    override_allowed: false
+
+  max_open_positions:
+    description: "No new entries when MAX_CONCURRENT_POSITIONS already open"
+    enforced: true
+    override_allowed: false
+
+  no_entry_during_unhealthy_broker:
+    description: "Block entries when broker or data feed is unhealthy"
+    enforced: true
+    override_allowed: false
+
+  no_entry_stale_contract:
+    description: "Block new positions in stale or expired contracts"
+    enforced: true
+    override_allowed: false
+
+  no_entry_event_blackout:
+    description: "Block entries during configured event blackout windows"
+    enforced: true
+    override_allowed: true  # Operator can override with audit
+
+  force_flatten_emergency:
+    description: "Flatten all positions on emergency command"
+    enforced: true
+    override_allowed: false
+
+  force_flatten_eod:
+    description: "Flatten all positions at configured end-of-session if FLAT_BY_EOD is enabled"
+    enforced: true
+    override_allowed: false
+
+  duplicate_order_prevention:
+    description: "Block duplicate order submissions for same setup in same session"
+    enforced: true
+    override_allowed: false
+
+  positive_integer_quantity:
+    description: "Trade quantity must be a positive integer"
+    enforced: true
+    override_allowed: false
+
+  stop_with_entry:
+    description: "Protective stop must exist before or atomically with entry where broker allows"
+    enforced: true
+    override_allowed: false
+
+  no_ai_during_market_hours:
+    description: "No AI calls during execution engine operation"
+    enforced: true
+    override_allowed: false
+
+  no_overnight_carry_v1:
+    description: "In v1, all positions must be flat by end of RTH session"
+    enforced: true
+    override_allowed: true  # Will be relaxed in later versions

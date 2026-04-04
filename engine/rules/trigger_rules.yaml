@@ -1,0 +1,22 @@
+# TradeOS Futures — Trigger Conditions
+
+conditions:
+  touch:
+    description: "Price reaches trigger level within tolerance"
+    tolerance_pct: 0.0005
+    confirmation_required: false
+
+  break:
+    description: "Candle close beyond trigger level"
+    confirmation_required: true
+    default_timeframe_min: 5
+
+  reclaim:
+    description: "Price was beyond level, now back with close confirmation"
+    confirmation_required: true
+    default_timeframe_min: 5
+
+  reject:
+    description: "Price tested level and reversed without close beyond"
+    confirmation_required: true
+    default_timeframe_min: 5

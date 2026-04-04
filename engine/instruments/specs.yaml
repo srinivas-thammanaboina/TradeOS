@@ -1,0 +1,95 @@
+# TradeOS Futures — Instrument Specifications
+# All tick economics must be derived from this file, never hardcoded.
+
+instruments:
+  MES:
+    display_name: "Micro E-mini S&P 500"
+    exchange: CME
+    product_group: equity_index
+    contract_size: 1
+    point_value: "5.00"
+    tick_size: "0.25"
+    tick_value: "1.25"
+    currency: USD
+    rth_open: "09:30"
+    rth_close: "16:00"
+    globex_open: "18:00"
+    globex_close: "17:00"
+    maintenance_break_start: "16:15"
+    maintenance_break_end: "16:30"
+    expiry_cycle: quarterly  # Mar, Jun, Sep, Dec
+    rollover_convention: volume_crossover
+    price_precision: 2
+    min_order_size: 1
+    max_size_student: 2
+    max_size_apprentice: 5
+    max_size_autonomous: 10
+
+  MNQ:
+    display_name: "Micro E-mini Nasdaq-100"
+    exchange: CME
+    product_group: equity_index
+    contract_size: 1
+    point_value: "2.00"
+    tick_size: "0.25"
+    tick_value: "0.50"
+    currency: USD
+    rth_open: "09:30"
+    rth_close: "16:00"
+    globex_open: "18:00"
+    globex_close: "17:00"
+    maintenance_break_start: "16:15"
+    maintenance_break_end: "16:30"
+    expiry_cycle: quarterly
+    rollover_convention: volume_crossover
+    price_precision: 2
+    min_order_size: 1
+    max_size_student: 2
+    max_size_apprentice: 5
+    max_size_autonomous: 10
+
+  ES:
+    display_name: "E-mini S&P 500"
+    exchange: CME
+    product_group: equity_index
+    contract_size: 1
+    point_value: "50.00"
+    tick_size: "0.25"
+    tick_value: "12.50"
+    currency: USD
+    rth_open: "09:30"
+    rth_close: "16:00"
+    globex_open: "18:00"
+    globex_close: "17:00"
+    maintenance_break_start: "16:15"
+    maintenance_break_end: "16:30"
+    expiry_cycle: quarterly
+    rollover_convention: volume_crossover
+    price_precision: 2
+    min_order_size: 1
+    max_size_student: 0   # Not allowed in Student phase
+    max_size_apprentice: 1
+    max_size_autonomous: 5
+
+  NQ:
+    display_name: "E-mini Nasdaq-100"
+    exchange: CME
+    product_group: equity_index
+    contract_size: 1
+    point_value: "20.00"
+    tick_size: "0.25"
+    tick_value: "5.00"
+    currency: USD
+    rth_open: "09:30"
+    rth_close: "16:00"
+    globex_open: "18:00"
+    globex_close: "17:00"
+    maintenance_break_start: "16:15"
+    maintenance_break_end: "16:30"
+    expiry_cycle: quarterly
+    rollover_convention: volume_crossover
+    price_precision: 2
+    min_order_size: 1
+    max_size_student: 0   # Not allowed in Student phase
+    max_size_apprentice: 1
+    max_size_autonomous: 3

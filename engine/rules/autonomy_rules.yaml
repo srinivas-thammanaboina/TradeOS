@@ -1,0 +1,38 @@
+# TradeOS Futures — Phase-Based Autonomy Rules
+
+phases:
+  student:
+    can_generate_setups: false
+    can_auto_approve_plan: false
+    can_auto_debate: false
+    can_promote_rules: false
+    can_activate_playbooks: false
+    can_run_experiments: false
+    allowed_instruments: ["MES", "MNQ"]
+    max_daily_trades: 5
+    requires_plan_approval: true
+    notes: "Trader uploads plan, approves manually. Micros only."
+
+  apprentice:
+    can_generate_setups: true
+    can_auto_approve_plan: false
+    can_auto_debate: true
+    can_promote_rules: false
+    can_activate_playbooks: true
+    can_run_experiments: true
+    allowed_instruments: ["MES", "MNQ"]
+    max_daily_trades: 8
+    requires_plan_approval: true
+    notes: "Bot can generate plans, surface debates, run experiments. Mini eligibility via competence gates."
+
+  autonomous:
+    can_generate_setups: true
+    can_auto_approve_plan: true
+    can_auto_debate: true
+    can_promote_rules: true
+    can_activate_playbooks: true
+    can_run_experiments: true
+    allowed_instruments: ["MES", "MNQ", "ES", "NQ"]
+    max_daily_trades: 12
+    requires_plan_approval: false
+    notes: "Full autonomy within hard caps. All changes auditable and reversible."

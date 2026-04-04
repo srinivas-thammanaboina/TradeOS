@@ -1,0 +1,11 @@
+version: "3.9"
+
+services:
+  engine:
+    build:
+      context: ../..
+      dockerfile: engine/Dockerfile
+    volumes:
+      - ../../engine:/app/engine
+    environment:
+      - ENABLE_DEV_CORS=true

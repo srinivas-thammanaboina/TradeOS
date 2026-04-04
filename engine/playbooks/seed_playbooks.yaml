@@ -1,0 +1,150 @@
+# TradeOS Futures — Seed Playbooks v2
+# Each playbook includes: regime gating, session windows, stop/target/partial defaults,
+# event policy, and expected behavior profile.
+
+playbooks:
+  - code: trend_continuation_pullback
+    name: "Trend Continuation Pullback"
+    description: "Entry after pullback into support/resistance in confirmed trending session. MES/MNQ first."
+    allowed_instruments: ["MES", "MNQ"]
+    valid_regimes: ["trending", "transitional"]
+    invalid_regimes: ["range", "event_day", "no_trade"]
+    valid_session_windows: ["opening_drive", "mid_morning", "afternoon"]
+    invalid_session_windows: ["globex_overnight", "pre_open", "lunch", "settlement_close", "post_close_maintenance"]
+    default_stop_model:
+      type: structure
+      stop_ticks: 12
+      trail_after_first_partial: true
+    default_target_model:
+      type: measured_move
+      target_ticks: 24
+    default_partial_logic:
+      exit_levels:
+        - target_pct: 0.50
+          exit_pct: 0.33
+        - target_pct: 1.00
+          exit_pct: 0.33
+    expected_hold_minutes: 30
+    expected_mae_ticks: 8
+    expected_mfe_ticks: 20
+    max_daily_attempts: 3
+    min_sample_for_promotion: 30
+
+  - code: opening_drive_continuation
+    name: "Opening Drive Continuation"
+    description: "Use when opening drive is clean and participation is directional. Suppress on choppy or failed open."
+    allowed_instruments: ["MES", "MNQ"]
+    valid_regimes: ["trending"]
+    invalid_regimes: ["range", "no_trade"]
+    valid_session_windows: ["opening_drive"]
+    invalid_session_windows: ["globex_overnight", "pre_open", "lunch", "settlement_close", "post_close_maintenance"]
+    default_stop_model:
+      type: opening_range
+      stop_ticks: 10
+    default_target_model:
+      type: extension
+      target_ticks: 20
+    default_partial_logic:
+      exit_levels:
+        - target_pct: 0.50
+          exit_pct: 0.50
+    expected_hold_minutes: 15
+    expected_mae_ticks: 6
+    expected_mfe_ticks: 16
+    max_daily_attempts: 2
+    min_sample_for_promotion: 30
+
+  - code: failed_breakout_reversal
+    name: "Failed Breakout Reversal"
+    description: "Enter when attempted expansion fails and price re-enters prior value. Requires clear invalidation."
+    allowed_instruments: ["MES", "MNQ"]
+    valid_regimes: ["range", "transitional"]
+    invalid_regimes: ["trending", "no_trade"]
+    valid_session_windows: ["mid_morning", "afternoon"]
+    invalid_session_windows: ["globex_overnight", "pre_open", "opening_drive", "settlement_close", "post_close_maintenance"]
+    default_stop_model:
+      type: beyond_breakout
+      stop_ticks: 8
+    default_target_model:
+      type: mean_reversion
+      target_ticks: 16
+    default_partial_logic:
+      exit_levels:
+        - target_pct: 0.50
+          exit_pct: 0.50
+    expected_hold_minutes: 20
+    expected_mae_ticks: 6
+    expected_mfe_ticks: 14
+    max_daily_attempts: 2
+    min_sample_for_promotion: 30
+
+  - code: range_rejection_scalp
+    name: "Range Rejection Scalp"
+    description: "Edge-of-range rejection as trigger. Disable immediately if range breaks into trend."
+    allowed_instruments: ["MES", "MNQ"]
+    valid_regimes: ["range", "low_vol"]
+    invalid_regimes: ["trending", "high_vol", "event_day", "no_trade"]
+    valid_session_windows: ["mid_morning", "lunch", "afternoon"]
+    invalid_session_windows: ["globex_overnight", "pre_open", "opening_drive", "settlement_close", "post_close_maintenance"]
+    default_stop_model:
+      type: range_edge
+      stop_ticks: 8
+    default_target_model:
+      type: range_center
+      target_ticks: 12
+    default_partial_logic:
+      exit_levels:
+        - target_pct: 0.50
+          exit_pct: 0.50
+    expected_hold_minutes: 15
+    expected_mae_ticks: 5
+    expected_mfe_ticks: 10
+    max_daily_attempts: 3
+    min_sample_for_promotion: 30
+
+  - code: event_day_only_fade
+    name: "Event Day Only Fade"
+    description: "Post-event overextension fade. Only in tightly defined post-event windows after volatility normalizes."
+    allowed_instruments: ["MES", "MNQ"]
+    valid_regimes: ["event_day"]
+    invalid_regimes: ["no_trade"]
+    valid_session_windows: ["mid_morning", "afternoon"]
+    invalid_session_windows: ["globex_overnight", "pre_open", "opening_drive", "settlement_close", "post_close_maintenance"]
+    requires_event_cooldown_passed: true
+    requires_normalized_spreads: true
+    default_stop_model:
+      type: event_swing
+      stop_ticks: 16
+    default_target_model:
+      type: retracement
+      target_ticks: 24
+    default_partial_logic:
+      exit_levels:
+        - target_pct: 0.33
+          exit_pct: 0.50
+    expected_hold_minutes: 30
+    expected_mae_ticks: 12
+    expected_mfe_ticks: 20
+    max_daily_attempts: 1
+    min_sample_for_promotion: 20
+
+  - code: event_day_no_trade
+    name: "Event Day No Trade"
+    description: "Disciplined inactivity. Overrides all others when event risk, spread instability, or system health is too high."
+    allowed_instruments: ["MES", "MNQ", "ES", "NQ"]
+    valid_regimes: ["event_day", "no_trade", "high_vol"]
+    invalid_regimes: []
+    valid_session_windows: []  # All windows — this is a defensive playbook
+    invalid_session_windows: []
+    max_daily_attempts: 0
+    min_sample_for_promotion: 0
+    overrides_all: true
+    tier1_event_trigger_policy:
+      tier1_event_types: ["CPI", "NFP", "FOMC_RATE_DECISION"]
+      tier2_event_types: ["FOMC_MINUTES", "FED_CHAIR_SPEECH", "PPI", "RETAIL_SALES"]
+      pre_event_blackout_minutes: 30
+      post_event_cooldown_minutes: 15
+      positions_through_event: false
+      re_entry_requires_normalized_spreads: true
+      activates_on_session_start_for_known_events: true
+      dynamic_intraday_activation: true

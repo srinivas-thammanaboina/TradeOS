@@ -1,0 +1,98 @@
+# TradeOS Futures — Session Window Taxonomy (v2)
+# These windows live in config, not implied in strategy code.
+# All times in America/New_York (ET).
+
+index_futures:
+  windows:
+    globex_overnight:
+      start: "18:00"
+      end: "09:00"
+      default_mode: observation
+      playbook_eligibility: limited  # only overnight-specific logic
+      notes: "Observation + limited overnight-specific logic only"
+
+    pre_open:
+      start: "09:00"
+      end: "09:30"
+      default_mode: observation
+      playbook_eligibility: none
+      notes: "Observation only; build opening context"
+
+    opening_drive:
+      start: "09:30"
+      end: "10:15"
+      default_mode: full
+      playbook_eligibility: opening_drive_only
+      notes: "Only opening-drive-eligible playbooks"
+
+    mid_morning:
+      start: "10:15"
+      end: "11:30"
+      default_mode: full
+      playbook_eligibility: state_dependent
+      notes: "Full or reduced mode based on market state"
+
+    lunch:
+      start: "11:30"
+      end: "13:00"
+      default_mode: reduced
+      playbook_eligibility: reduced
+      notes: "Reduced mode by default"
+
+    afternoon:
+      start: "13:00"
+      end: "15:30"
+      default_mode: full
+      playbook_eligibility: state_dependent
+      notes: "State-dependent re-enablement"
+
+    settlement_close:
+      start: "15:30"
+      end: "16:00"
+      default_mode: restricted
+      playbook_eligibility: flatten_only
+      notes: "Flatten policy and late-entry restrictions"
+
+    post_close_maintenance:
+      start: "16:00"
+      end: "18:00"
+      default_mode: blocked
+      playbook_eligibility: none
+      notes: "No new entries"
+
+  # Calendar overrides
+  special_days:
+    half_day:
+      settlement_close_start: "12:30"
+      settlement_close_end: "13:00"
+      post_close_start: "13:00"
+      notes: "Early close — all windows shift"
+
+    holiday:
+      all_windows_blocked: true
+      notes: "Market closed"
+
+    sunday_reopen:
+      globex_start: "18:00"
+      notes: "Globex reopens Sunday evening"
+
+    exchange_maintenance:
+      blocked_start: "16:15"
+      blocked_end: "16:30"
+      notes: "CME daily maintenance break"
+
+# Tier-1 event blackout config (v2)
+event_blackouts:
+  tier1:
+    event_types: ["CPI", "NFP", "FOMC_RATE_DECISION"]
+    pre_event_blackout_minutes: 30
+    post_event_cooldown_minutes: 15
+    flatten_before_event: true
+    require_normalized_spreads_for_reentry: true
+
+  tier2:
+    event_types: ["FOMC_MINUTES", "FED_CHAIR_SPEECH", "PPI", "RETAIL_SALES"]
+    pre_event_blackout_minutes: 15
+    post_event_cooldown_minutes: 10
+    flatten_before_event: false
+    require_normalized_spreads_for_reentry: true

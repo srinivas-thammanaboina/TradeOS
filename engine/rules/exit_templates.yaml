@@ -1,0 +1,34 @@
+# TradeOS Futures — Default Exit Templates
+
+templates:
+  scalp_default:
+    stop_ticks: 8
+    target_ticks: 12
+    time_stop_minutes: 30
+    exit_levels:
+      - target_pct: 0.50
+        exit_pct: 0.50
+    notes: "Quick scalp with 1.5R target and 50% partial"
+
+  directional_default:
+    stop_ticks: 12
+    target_ticks: 24
+    time_stop_minutes: 60
+    exit_levels:
+      - target_pct: 0.50
+        exit_pct: 0.33
+      - target_pct: 1.00
+        exit_pct: 0.33
+    notes: "Standard 2R directional with two partials"
+
+  trend_runner_default:
+    stop_ticks: 16
+    target_ticks: 48
+    time_stop_minutes: 120
+    trail_after_partial: true
+    exit_levels:
+      - target_pct: 0.33
+        exit_pct: 0.33
+      - target_pct: 0.66
+        exit_pct: 0.33
+    notes: "3R trend runner with trail after first partial"

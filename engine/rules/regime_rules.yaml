@@ -1,0 +1,24 @@
+# TradeOS — Market Regime Adjacency and Scoring
+
+regimes:
+  trending:
+    adjacent: ["transitional", "high_vol"]
+    score_weight: 1.0
+  range:
+    adjacent: ["transitional", "low_vol"]
+    score_weight: 0.8
+  event_day:
+    adjacent: ["high_vol", "no_trade"]
+    score_weight: 0.5
+  low_vol:
+    adjacent: ["range", "transitional"]
+    score_weight: 0.7
+  high_vol:
+    adjacent: ["trending", "event_day", "transitional"]
+    score_weight: 0.6
+  transitional:
+    adjacent: ["trending", "range", "low_vol", "high_vol"]
+    score_weight: 0.5
+  no_trade:
+    adjacent: ["event_day"]
+    score_weight: 0.0
